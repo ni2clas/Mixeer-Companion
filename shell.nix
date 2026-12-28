@@ -21,6 +21,7 @@ pkgs.mkShell {
     qt6.qtwayland
 
     libpulseaudio        # audio backend (Linux)
+    pulseaudio           # private test server + pactl for tests/tst_pulse
   ];
 
   # Lets the Qt app find its QML modules and platform plugins when run

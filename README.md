@@ -8,14 +8,15 @@ the volume follows, change the volume on the computer and the fader moves.
 C++20 with Qt 6 (Qt Quick for the UI). Linux first; the structure keeps
 Windows and macOS in reach (Qt everywhere, one audio backend per platform).
 
-**Status:** skeleton. The protocol layer and a first UI work: the app
-connects, shows the channel slots, and sets values and mute. The audio side
-is not written yet; see [Roadmap](#roadmap).
+**Status:** early. The app connects to a Mixeer, shows its channel slots and
+sets values and mute; it shows and sets the volume and mute of the
+computer's default output and input (PulseAudio / PipeWire). The two sides
+are not bound to each other yet; see [Roadmap](#roadmap).
 
 ## Getting started
 
 ```sh
-nix-shell                                   # Qt 6, CMake, Ninja, libpulse
+nix-shell                                   # Qt 6, CMake, Ninja, libpulse, pulseaudio
 cmake -B build -G Ninja
 cmake --build build
 ctest --test-dir build --output-on-failure
@@ -23,10 +24,13 @@ ctest --test-dir build --output-on-failure
 ./build/src/app/mixeer-companion                        # choose the port in the window
 ./build/src/app/mixeer-companion --port /dev/ttyUSB0
 ./build/src/app/mixeer-companion --sim ../Mixeer/firmware/bin/native64/mixeer.elf
+./build/src/app/mixeer-companion --pulse-server unix:/path/to/socket   # another sound server
 ```
 
-Without Nix you need Qt ≥ 6.5 (Base, Declarative, SerialPort), CMake ≥ 3.21
-and a C++20 compiler.
+Without Nix you need Qt ≥ 6.5 (Base, Declarative, SerialPort), libpulse
+(`libpulse-dev` / `pulseaudio-libs-devel`), CMake ≥ 3.21 and a C++20
+compiler. `tst_pulse` also needs the `pulseaudio` daemon and `pactl`; it is
+skipped without them.
 
 `--sim` runs the firmware's native64 simulator (built with
 `make -C firmware BOARD=native64 all` in the firmware repository) and talks
@@ -49,6 +53,23 @@ native USB ports (ESP32-S3, nRF52840, SAMD21) with DTR asserted, because
 RIOT's CDC ACM only sends while it is. Opening a bridge's port can still
 reset the board, so the app retries `HELLO` for up to 6 s.
 
+## Audio
+
+The Linux backend uses the PulseAudio client API, libpulse. On current
+distributions PipeWire serves that API (pipewire-pulse), so the same code
+works on both. It follows the default sink and source (switching devices
+elsewhere switches here too), sees changes made by any other program, and
+keeps the balance between channels when it sets a volume.
+
+Volumes are 0.0 – 1.0 for 0 – 100 % as the desktop's volume controls show
+them. PulseAudio's scale is already cubic (perceptual), so a linear fader
+maps onto it directly.
+
+libpulse runs in its own thread (`pa_threaded_mainloop`); its callbacks only
+post results to the Qt thread, where all state lives. Like the device side,
+it keeps one change per endpoint in flight and sends only the latest one
+next. When the sound server goes away, it reconnects every 2 s.
+
 ## Layout
 
 ```
@@ -60,16 +81,24 @@ src/protocol/            library, Qt Core + SerialPort only, no GUI
   process_transport.cpp    native64 simulator via stdin/stdout
   device.cpp               session: HELLO handshake with retries, request ids and
                            timeouts, channel cache, notifications, coalescing
+src/audio/               library, the computer's audio
+  audio_backend.hpp        interface: default output / input, volume, mute, changes
+  pulse_backend.cpp        PulseAudio / PipeWire (Linux)
+  null_backend.cpp         other platforms, for now: never available
 src/app/                 the Qt Quick application
   device_controller.cpp    connect / disconnect / reconnect, exposed to QML
   channel_model.cpp        channel slots as a list model
-  qml/                     Main.qml, ChannelStrip.qml
+  audio_endpoint_controller.cpp  default output / input for QML
+  qml/                     Main.qml, ChannelStrip.qml, AudioStrip.qml
 tests/
   tst_framing.cpp          COBS / CRC vectors, also checked against the Python tool
   tst_messages.cpp         encoding and decoding, malformed input
   tst_device.cpp           session logic against a scripted fake transport
   tst_simulator.cpp        end to end against the native64 simulator
                            (skipped if it isn't built; -DMIXEER_SIM_ELF=... to point at it)
+  tst_pulse.cpp            PulseBackend against a private PulseAudio daemon with null
+                           devices, started in a temporary directory: never touches
+                           your own sound server
 ```
 
 **Coalescing.** A dragged slider produces far more values than a motor can
@@ -80,13 +109,10 @@ still waiting.
 
 ## Roadmap
 
-1. **Audio backend (Linux)**: an `AudioBackend` interface with a libpulse
-   implementation (works with PipeWire through pipewire-pulse): volume and
-   mute of the default output and input, with change notifications.
+1. ~~**Audio backend (Linux)**~~: done, see [Audio](#audio).
 2. **Sync engine**: bind a channel to the default output or input; sync value
    and mute both ways without feedback loops (suppress echoes of what was
-   just set, deadband); cubic fader-to-volume curve; bindings stored with
-   QSettings.
+   just set, deadband); bindings stored with QSettings.
 3. Tray icon, start minimized, autostart.
 4. Port discovery: probe candidate ports with `HELLO`, remember the device.
 5. Later: any sink / source, per-application streams, calibration in the

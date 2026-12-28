@@ -16,3 +16,11 @@ set(MIXEER_SIM_ELF "${CMAKE_SOURCE_DIR}/../Mixeer/firmware/bin/native64/mixeer.e
 mixeer_test(tst_simulator)
 target_compile_definitions(tst_simulator PRIVATE MIXEER_SIM_ELF="${MIXEER_SIM_ELF}")
 set_tests_properties(tst_simulator PROPERTIES TIMEOUT 90)
+
+# PulseBackend against a private PulseAudio daemon the test starts itself;
+# skipped when `pulseaudio` / `pactl` are missing.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    mixeer_test(tst_pulse)
+    target_link_libraries(tst_pulse PRIVATE mixeer_audio)
+    set_tests_properties(tst_pulse PROPERTIES TIMEOUT 60)
+endif()

@@ -1,4 +1,9 @@
+#include "audio_endpoint_controller.hpp"
 #include "device_controller.hpp"
+
+#ifdef MIXEER_HAVE_PULSE
+#include <mixeer/pulse_backend.hpp>
+#endif
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
@@ -58,7 +63,11 @@ int main(int argc, char *argv[])
     const QCommandLineOption simOpt(QStringLiteral("sim"),
                                     QStringLiteral("Connect to the native64 simulator <elf>."),
                                     QStringLiteral("elf"));
-    args.addOptions({portOpt, simOpt});
+    const QCommandLineOption pulseOpt(
+        QStringLiteral("pulse-server"),
+        QStringLiteral("Use the PulseAudio / PipeWire <server> instead of the session's."),
+        QStringLiteral("server"));
+    args.addOptions({portOpt, simOpt, pulseOpt});
     args.process(app);
 #ifdef Q_OS_UNIX
     quitOnSignals(app);
@@ -69,8 +78,21 @@ int main(int argc, char *argv[])
 
     DeviceController controller;
 
+#ifdef MIXEER_HAVE_PULSE
+    std::unique_ptr<mixeer::AudioBackend> audio =
+        std::make_unique<mixeer::PulseBackend>(args.value(pulseOpt));
+#else
+    std::unique_ptr<mixeer::AudioBackend> audio = mixeer::createAudioBackend();
+#endif
+    AudioEndpointController output(audio.get(), mixeer::AudioDirection::Output);
+    AudioEndpointController input(audio.get(), mixeer::AudioDirection::Input);
+
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("controller"), QVariant::fromValue(&controller)}});
+    engine.setInitialProperties({
+        {QStringLiteral("controller"), QVariant::fromValue(&controller)},
+        {QStringLiteral("output"), QVariant::fromValue(&output)},
+        {QStringLiteral("input"), QVariant::fromValue(&input)},
+    });
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);

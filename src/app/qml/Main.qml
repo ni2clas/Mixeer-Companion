@@ -7,12 +7,14 @@ ApplicationWindow {
     id: window
 
     required property DeviceController controller
+    required property AudioEndpointController output
+    required property AudioEndpointController input
     readonly property bool connected:
         controller.connectionState === DeviceController.Connected
     readonly property bool idle:
         controller.connectionState === DeviceController.Disconnected
 
-    width: 760
+    width: 980
     height: 460
     visible: true
     title: Application.displayName
@@ -62,27 +64,52 @@ ApplicationWindow {
         }
     }
 
-    ScrollView {
+    RowLayout {
         anchors.fill: parent
         anchors.margins: 12
-        contentHeight: availableHeight
+        spacing: 8
 
-        ListView {
-            id: strips
-            orientation: ListView.Horizontal
-            spacing: 8
-            model: window.controller.channels
-            delegate: ChannelStrip {
-                height: strips.height
+        // the computer
+        AudioStrip {
+            Layout.fillHeight: true
+            endpoint: window.output
+        }
+        AudioStrip {
+            Layout.fillHeight: true
+            endpoint: window.input
+        }
+
+        ToolSeparator {
+            Layout.fillHeight: true
+        }
+
+        // the Mixeer
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            ScrollView {
+                anchors.fill: parent
+                contentHeight: availableHeight
+
+                ListView {
+                    id: strips
+                    orientation: ListView.Horizontal
+                    spacing: 8
+                    model: window.controller.channels
+                    delegate: ChannelStrip {
+                        height: strips.height
+                    }
+                }
+            }
+
+            Label {
+                anchors.centerIn: parent
+                visible: strips.count === 0
+                text: window.idle ? qsTr("Choose the port of your Mixeer and connect.")
+                                  : qsTr("Connecting …")
+                opacity: 0.6
             }
         }
-    }
-
-    Label {
-        anchors.centerIn: parent
-        visible: strips.count === 0
-        text: window.idle ? qsTr("Choose the port of your Mixeer and connect.")
-                          : qsTr("Connecting …")
-        opacity: 0.6
     }
 }
