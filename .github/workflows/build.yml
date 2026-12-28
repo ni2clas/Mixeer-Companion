@@ -1,0 +1,46 @@
+# Builds the app and runs the tests, including the end-to-end tests against
+# the native64 simulator of the current firmware.
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check out the firmware
+        uses: actions/checkout@v7
+        with:
+          repository: ni2clas/Mixeer
+          path: firmware-repo
+
+      - uses: cachix/install-nix-action@v32
+
+      - name: Cache RIOT
+        uses: actions/cache@v6
+        with:
+          path: firmware-repo/RIOT
+          key: riot-${{ hashFiles('firmware-repo/scripts/fetch-riot.sh') }}-native64
+
+      - name: Build the simulator
+        working-directory: firmware-repo
+        run: nix-shell --run "make -C firmware BOARD=native64 all"
+
+      - name: Build
+        run: nix-shell --run "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMIXEER_SIM_ELF=$PWD/firmware-repo/firmware/bin/native64/mixeer.elf && cmake --build build"
+
+      - name: Test
+        run: nix-shell --run "QT_FORCE_STDERR_LOGGING=1 ctest --test-dir build --output-on-failure"
