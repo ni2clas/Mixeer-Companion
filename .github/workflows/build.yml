@@ -40,7 +40,7 @@ jobs:
         run: nix-shell --run "make -C firmware BOARD=native64 all"
 
       - name: Build
-        run: nix-shell --run "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMIXEER_SIM_ELF=$PWD/firmware-repo/firmware/bin/native64/mixeer.elf && cmake --build build"
+        run: nix-shell --run "make SIM_ELF=$PWD/firmware-repo/firmware/bin/native64/mixeer.elf"
 
       - name: Test
-        run: nix-shell --run "QT_FORCE_STDERR_LOGGING=1 ctest --test-dir build --output-on-failure"
+        run: nix-shell --run "make test SIM_ELF=$PWD/firmware-repo/firmware/bin/native64/mixeer.elf"

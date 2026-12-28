@@ -1,9 +1,9 @@
 # Development shell for the Mixeer companion app.
 #
 #   nix-shell
-#   cmake -B build -G Ninja && cmake --build build
-#   ctest --test-dir build --output-on-failure
-#   ./build/src/app/mixeer-companion
+#   make            # build
+#   make test       # tests
+#   make run        # start the app (make help: all targets)
 { pkgs ? import (import ./nix/nixpkgs.nix) { } }:
 
 pkgs.mkShell {

@@ -16,16 +16,40 @@ per board. See [Roadmap](#roadmap) for what's next.
 ## Getting started
 
 ```sh
-nix-shell                                   # Qt 6, CMake, Ninja, libpulse, pulseaudio
-cmake -B build -G Ninja
-cmake --build build
-ctest --test-dir build --output-on-failure
-
-./build/src/app/mixeer-companion                        # choose the port in the window
-./build/src/app/mixeer-companion --port /dev/ttyUSB0
-./build/src/app/mixeer-companion --sim ../Mixeer/firmware/bin/native64/mixeer.elf
-./build/src/app/mixeer-companion --pulse-server unix:/path/to/socket   # another sound server
+nix-shell                     # Qt 6, CMake, Ninja, libpulse, pulseaudio
+make                          # configure (first time) and build into build/
+make test                     # all tests
+make run                      # start the app, choose the port in the window
+make run ARGS="--port /dev/ttyUSB0"
+make run-sim                  # on the simulator (../Mixeer/firmware/bin/native64/mixeer.elf)
+make help                     # all targets and variables
 ```
+
+| Target | |
+|---|---|
+| `make` / `make build` | configure on first use, then build app and tests |
+| `make test` | build, then run all tests |
+| `make run`, `make run-sim` | start the app (`ARGS="..."` for options), or on the simulator |
+| `make install` | install under `PREFIX` (default `/usr/local`) |
+| `make asan` | tests with AddressSanitizer + UBSan, in `build-asan/` |
+| `make configure` | reconfigure, e.g. `make configure BUILD_TYPE=Release` |
+| `make clean`, `make distclean` | remove build outputs / the build directories |
+
+Variables: `BUILD_DIR` (`build`), `BUILD_TYPE` (`Debug`), `GENERATOR`
+(Ninja if installed), `PREFIX`, `SIM_ELF` (the simulator, default
+`../Mixeer/firmware/bin/native64/mixeer.elf`). A changed `BUILD_TYPE` or
+`PREFIX` takes effect with `make configure`.
+
+The app's options, for `ARGS` or when starting `build/src/app/mixeer-companion`
+directly:
+
+| Option | |
+|---|---|
+| `--port <port>` | connect to a serial port at start |
+| `--sim <elf>` | connect to the native64 simulator |
+| `--pulse-server <server>` | another sound server, e.g. `unix:/path/to/socket` |
+
+Plain CMake works as well: `cmake -B build -G Ninja && cmake --build build`.
 
 Without Nix you need Qt ≥ 6.5 (Base, Declarative, SerialPort), libpulse
 (`libpulse-dev` / `pulseaudio-libs-devel`), CMake ≥ 3.21 and a C++20
