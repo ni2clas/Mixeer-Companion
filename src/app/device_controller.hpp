@@ -3,13 +3,15 @@
 #include "channel_model.hpp"
 
 #include <mixeer/device.hpp>
+#include <mixeer/sync_engine.hpp>
 
 #include <QObject>
 #include <QTimer>
 #include <QtQmlIntegration>
 
 // Connects to a Mixeer and exposes the session to QML. Reconnects on its own
-// when a serial device goes away (unplugged, reset).
+// when a serial device goes away (unplugged, reset). Owns the sync engine and
+// keeps its bindings in the settings, per board.
 class DeviceController : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -26,7 +28,7 @@ public:
     enum class ConnectionState { Disconnected, Connecting, Connected };
     Q_ENUM(ConnectionState)
 
-    explicit DeviceController(QObject *parent = nullptr);
+    explicit DeviceController(mixeer::AudioBackend *audio, QObject *parent = nullptr);
 
     ConnectionState connectionState() const;
     QString statusText() const { return statusText_; }
@@ -35,6 +37,7 @@ public:
     QStringList ports() const { return ports_; }
     ChannelModel *channels() { return &channels_; }
     mixeer::Device *device() { return &device_; }
+    mixeer::SyncEngine *sync() { return &sync_; }
 
     Q_INVOKABLE void refreshPorts();
     Q_INVOKABLE void connectSerial(const QString &port);
@@ -54,9 +57,12 @@ private:
     void start();
     void setStatus(const QString &text);
     void setTarget(TargetKind kind, const QString &target);
+    void loadBindings();
+    void saveBindings();
 
     mixeer::Device device_;
-    ChannelModel channels_{&device_};
+    mixeer::SyncEngine sync_;
+    ChannelModel channels_{&device_, &sync_};
     TargetKind targetKind_ = TargetKind::None;
     QString target_;
     QString statusText_;

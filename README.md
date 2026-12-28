@@ -8,10 +8,10 @@ the volume follows, change the volume on the computer and the fader moves.
 C++20 with Qt 6 (Qt Quick for the UI). Linux first; the structure keeps
 Windows and macOS in reach (Qt everywhere, one audio backend per platform).
 
-**Status:** early. The app connects to a Mixeer, shows its channel slots and
-sets values and mute; it shows and sets the volume and mute of the
-computer's default output and input (PulseAudio / PipeWire). The two sides
-are not bound to each other yet; see [Roadmap](#roadmap).
+**Status:** early, but it does the job: bind a channel to the computer's
+default output or input (the picker under each channel strip), and fader
+or encoder and volume follow each other, mute included. Bindings are kept
+per board. See [Roadmap](#roadmap) for what's next.
 
 ## Getting started
 
@@ -70,6 +70,27 @@ post results to the Qt thread, where all state lives. Like the device side,
 it keeps one change per endpoint in flight and sends only the latest one
 next. When the sound server goes away, it reconnects every 2 s.
 
+## Sync
+
+`SyncEngine` (`src/sync/`) binds channels to the default output or input:
+
+- **Binding, connecting, a new default device:** the computer wins. Its
+  volume is the current truth; the fader moves there.
+- **Afterwards the last one to move wins.** A hand on a fader or encoder sets
+  the volume; a volume change elsewhere moves the fader. Mute likewise.
+- **Range:** the fader ends at 100 %. Moving it sets at most 100 %, also when
+  the volume was boosted elsewhere; a boost made elsewhere stays until the
+  fader moves (the fader sits at the top meanwhile).
+- **Echoes:** while a hand moves a channel, the sound server reports the
+  volumes it was set to, often older ones than where the hand is now. Those
+  changes are not sent back to the device while the hand is active and for
+  400 ms after; then both sides are compared once and the fader's last value
+  wins. Channels bound to the same target follow it then.
+- Differences of up to 2 counts (0.2 %) are rounding and ignored.
+
+Bindings are stored with QSettings (`~/.config/Mixeer/mixeer-companion.conf`),
+per board name.
+
 ## Layout
 
 ```
@@ -85,8 +106,11 @@ src/audio/               library, the computer's audio
   audio_backend.hpp        interface: default output / input, volume, mute, changes
   pulse_backend.cpp        PulseAudio / PipeWire (Linux)
   null_backend.cpp         other platforms, for now: never available
+src/sync/                library, binds channels to the computer's audio
+  sync_engine.cpp          who wins, echo suppression, shared targets
 src/app/                 the Qt Quick application
-  device_controller.cpp    connect / disconnect / reconnect, exposed to QML
+  device_controller.cpp    connect / disconnect / reconnect, owns the sync engine,
+                           loads / saves bindings
   channel_model.cpp        channel slots as a list model
   audio_endpoint_controller.cpp  default output / input for QML
   qml/                     Main.qml, ChannelStrip.qml, AudioStrip.qml
@@ -99,6 +123,9 @@ tests/
   tst_pulse.cpp            PulseBackend against a private PulseAudio daemon with null
                            devices, started in a temporary directory: never touches
                            your own sound server
+  tst_sync.cpp             SyncEngine against fakes: who wins, echoes, mute, boost,
+                           shared targets
+  tst_sync_e2e.cpp         simulator + private PulseAudio daemon + SyncEngine
 ```
 
 **Coalescing.** A dragged slider produces far more values than a motor can
@@ -110,9 +137,7 @@ still waiting.
 ## Roadmap
 
 1. ~~**Audio backend (Linux)**~~: done, see [Audio](#audio).
-2. **Sync engine**: bind a channel to the default output or input; sync value
-   and mute both ways without feedback loops (suppress echoes of what was
-   just set, deadband); bindings stored with QSettings.
+2. ~~**Sync engine**~~: done, see [Sync](#sync).
 3. Tray icon, start minimized, autostart.
 4. Port discovery: probe candidate ports with `HELLO`, remember the device.
 5. Later: any sink / source, per-application streams, calibration in the

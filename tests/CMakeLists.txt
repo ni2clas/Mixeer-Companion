@@ -7,6 +7,8 @@ endfunction()
 mixeer_test(tst_framing)
 mixeer_test(tst_messages)
 mixeer_test(tst_device fake_transport.hpp)
+mixeer_test(tst_sync fake_transport.hpp fake_audio_backend.hpp)
+target_link_libraries(tst_sync PRIVATE mixeer_sync)
 
 # End to end against the firmware's native64 simulator; skipped when it is
 # missing. Build it in the firmware repository:
@@ -20,7 +22,15 @@ set_tests_properties(tst_simulator PROPERTIES TIMEOUT 90)
 # PulseBackend against a private PulseAudio daemon the test starts itself;
 # skipped when `pulseaudio` / `pactl` are missing.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    mixeer_test(tst_pulse)
+    mixeer_test(tst_pulse pulse_test_server.hpp)
     target_link_libraries(tst_pulse PRIVATE mixeer_audio)
     set_tests_properties(tst_pulse PROPERTIES TIMEOUT 60)
+endif()
+
+# End to end: simulator + private PulseAudio daemon + sync engine.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    mixeer_test(tst_sync_e2e pulse_test_server.hpp)
+    target_link_libraries(tst_sync_e2e PRIVATE mixeer_sync)
+    target_compile_definitions(tst_sync_e2e PRIVATE MIXEER_SIM_ELF="${MIXEER_SIM_ELF}")
+    set_tests_properties(tst_sync_e2e PROPERTIES TIMEOUT 90)
 endif()

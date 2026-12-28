@@ -76,14 +76,13 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE"))
         QQuickStyle::setStyle(QStringLiteral("Fusion"));
 
-    DeviceController controller;
-
 #ifdef MIXEER_HAVE_PULSE
     std::unique_ptr<mixeer::AudioBackend> audio =
         std::make_unique<mixeer::PulseBackend>(args.value(pulseOpt));
 #else
     std::unique_ptr<mixeer::AudioBackend> audio = mixeer::createAudioBackend();
 #endif
+    DeviceController controller(audio.get());
     AudioEndpointController output(audio.get(), mixeer::AudioDirection::Output);
     AudioEndpointController input(audio.get(), mixeer::AudioDirection::Input);
 

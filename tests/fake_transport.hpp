@@ -32,8 +32,16 @@ public:
     void write(const QByteArray &data) override
     {
         const auto out = reader_.feed(data);
-        for (const QByteArray &m : out.messages)
-            sent.append(QCborValue::fromCbor(m).toArray());
+        for (const QByteArray &m : out.messages) {
+            const QCborArray msg = QCborValue::fromCbor(m).toArray();
+            sent.append(msg);
+            // SET_VALUE, SET_MUTE, CALIBRATE, FORGET_CALIBRATION
+            const qint64 type = msg.at(0).toInteger();
+            if (autoAck && type >= 3 && type <= 6) {
+                const QCborValue id = msg.at(1);
+                QTimer::singleShot(0, this, [this, id] { reply({34, id, 0}); });
+            }
+        }
         for (const QString &l : out.lines)
             shellLines.append(l);
     }
@@ -58,6 +66,8 @@ public:
 
     QList<QCborArray> sent;
     QList<QString> shellLines;
+    // answer every SET_VALUE / SET_MUTE / ... with "done", one event loop turn later
+    bool autoAck = false;
 
 private:
     bool open_ = false;

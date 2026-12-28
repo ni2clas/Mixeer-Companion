@@ -18,6 +18,7 @@ target_compile_definitions(mixeer-companion PRIVATE MIXEER_VERSION="${PROJECT_VE
 target_link_libraries(mixeer-companion PRIVATE
     mixeer_protocol
     mixeer_audio
+    mixeer_sync
     Qt6::Gui
     Qt6::Qml
     Qt6::Quick

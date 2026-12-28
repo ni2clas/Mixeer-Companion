@@ -14,9 +14,10 @@ Frame {
     required property bool muted
     required property string statusText
     required property bool usable
+    required property string binding  // "", "output", "input"
     required property var model  // for writing value and muted back
 
-    width: 84
+    width: 96
     opacity: usable ? 1.0 : 0.5
 
     ColumnLayout {
@@ -65,6 +66,24 @@ Frame {
             checked: strip.muted
             enabled: strip.usable
             onClicked: strip.model.muted = checked
+        }
+
+        // what the channel follows on the computer
+        ComboBox {
+            Layout.fillWidth: true
+            font.pixelSize: 11
+            textRole: "text"
+            valueRole: "value"
+            model: [
+                { text: qsTr("—"), value: "" },
+                { text: qsTr("Output"), value: "output" },
+                { text: qsTr("Input"), value: "input" },
+            ]
+            // not indexOfValue(): it runs before the model is there
+            currentIndex: ["", "output", "input"].indexOf(strip.binding)
+            onActivated: strip.model.binding = currentValue
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Follow the computer's default output or input")
         }
     }
 }

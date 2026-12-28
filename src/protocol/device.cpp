@@ -24,6 +24,9 @@ void Device::open(std::unique_ptr<Transport> transport)
 {
     close();
     transport_ = std::move(transport);
+    // a child: once retired with deleteLater() (see teardown), it is still
+    // deleted with the device when no event loop runs any more
+    transport_->setParent(this);
     reader_ = {};
     connect(transport_.get(), &Transport::opened, this, &Device::onOpened);
     connect(transport_.get(), &Transport::dataReceived, this, &Device::onData);
@@ -172,11 +175,12 @@ void Device::onMessage(const DeviceMessage &msg)
         if (handshake)
             stateRequest_.reset();
         finish(r->id, {});
-        emit channelsReset();
-        if (handshake) {
+        // connected first: listeners to channelsReset may already send requests
+        if (handshake)
             setState(State::Connected);
+        emit channelsReset();
+        if (handshake)
             emit connected();
-        }
         return;
     }
     if (const auto *r = std::get_if<AckReply>(&msg)) {

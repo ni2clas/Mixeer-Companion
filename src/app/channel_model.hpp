@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mixeer/device.hpp>
+#include <mixeer/sync_engine.hpp>
 
 #include <QAbstractListModel>
 #include <QtQmlIntegration>
@@ -19,9 +20,10 @@ public:
         StatusRole,                   // mixeer::ChannelStatus as int
         StatusTextRole,
         UsableRole,                   // status "in use": can be set
+        BindingRole,                  // "" / "output" / "input", writable
     };
 
-    explicit ChannelModel(mixeer::Device *device, QObject *parent = nullptr);
+    ChannelModel(mixeer::Device *device, mixeer::SyncEngine *sync, QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -31,5 +33,6 @@ public:
 
 private:
     mixeer::Device *device_;
+    mixeer::SyncEngine *sync_;
     int rows_ = 0;
 };

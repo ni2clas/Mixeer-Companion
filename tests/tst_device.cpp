@@ -50,6 +50,17 @@ private slots:
         QCOMPARE(dev.channels().at(0).value, 100);
     }
 
+    void connectedBeforeChannelsReset()
+    {
+        // listeners of channelsReset (the sync engine) send requests at once
+        Device dev;
+        std::optional<bool> connectedAtReset;
+        connect(&dev, &Device::channelsReset, this,
+                [&] { connectedAtReset = dev.isConnected(); });
+        QVERIFY(connectFake(dev));
+        QCOMPARE(connectedAtReset, std::optional<bool>(true));
+    }
+
     void handshakeRetriesHelloAndSkipsText()
     {
         Device dev;

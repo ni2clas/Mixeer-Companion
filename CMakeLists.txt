@@ -23,6 +23,7 @@ endif()
 
 add_subdirectory(src/protocol)
 add_subdirectory(src/audio)
+add_subdirectory(src/sync)
 add_subdirectory(src/app)
 
 if(MIXEER_BUILD_TESTS)

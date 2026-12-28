@@ -1,14 +1,14 @@
 // PulseBackend against a private PulseAudio daemon with null devices, started
 // for the test in a temporary directory: the user's own sound server and
 // volumes are never touched. Skipped when `pulseaudio` is not installed.
+#include "pulse_test_server.hpp"
+
 #include <mixeer/pulse_backend.hpp>
 
-#include <QProcess>
 #include <QSignalSpy>
-#include <QStandardPaths>
-#include <QTemporaryDir>
 #include <QTest>
 
+#include <functional>
 #include <memory>
 
 using namespace mixeer;
@@ -17,59 +17,12 @@ using Dir = AudioDirection;
 class TestPulse : public QObject {
     Q_OBJECT
 
-    QTemporaryDir dir_;
-    QString pulseaudio_, pactl_;
-    std::unique_ptr<QProcess> daemon_;
+    PulseTestServer pulse_;
     std::unique_ptr<PulseBackend> backend_;
 
-    QString socket() const { return dir_.filePath(QStringLiteral("native")); }
-    QString server() const { return QStringLiteral("unix:") + socket(); }
-
-    QProcessEnvironment env() const
-    {
-        // keep the daemon and pactl away from the user's session
-        QProcessEnvironment e = QProcessEnvironment::systemEnvironment();
-        e.insert(QStringLiteral("HOME"), dir_.path());
-        e.insert(QStringLiteral("XDG_RUNTIME_DIR"), dir_.filePath(QStringLiteral("run")));
-        e.insert(QStringLiteral("XDG_CONFIG_HOME"), dir_.filePath(QStringLiteral("config")));
-        e.insert(QStringLiteral("XDG_STATE_HOME"), dir_.filePath(QStringLiteral("state")));
-        e.insert(QStringLiteral("PULSE_SERVER"), server());
-        e.remove(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"));
-        return e;
-    }
-
-    bool startDaemon()
-    {
-        daemon_ = std::make_unique<QProcess>();
-        daemon_->setProcessEnvironment(env());
-        daemon_->setProcessChannelMode(QProcess::ForwardedErrorChannel);
-        daemon_->start(pulseaudio_,
-                       {"-n", "-F", dir_.filePath(QStringLiteral("test.pa")), "--daemonize=no",
-                        "--exit-idle-time=-1", "--use-pid-file=no", "--system=no",
-                        "--log-level=error"});
-        if (!daemon_->waitForStarted(5000))
-            return false;
-        return QTest::qWaitFor([&] { return QFile::exists(socket()); }, 10000);
-    }
-
-    void stopDaemon()
-    {
-        if (!daemon_)
-            return;
-        daemon_->kill();
-        daemon_->waitForFinished(5000);
-        daemon_.reset();
-        QFile::remove(socket());
-    }
-
-    QString pactl(const QStringList &args)
-    {
-        QProcess p;
-        p.setProcessEnvironment(env());
-        p.start(pactl_, QStringList{"-s", server()} + args);
-        p.waitForFinished(5000);
-        return QString::fromUtf8(p.readAllStandardOutput()).trimmed();
-    }
+    bool startDaemon() { return pulse_.start(); }
+    void stopDaemon() { pulse_.stop(); }
+    QString pactl(const QStringList &args) { return pulse_.pactl(args); }
 
     // Waits until `pred` holds for the backend's state.
     bool waitFor(const std::function<bool()> &pred, int ms = 3000)
@@ -82,27 +35,11 @@ class TestPulse : public QObject {
 private slots:
     void initTestCase()
     {
-        pulseaudio_ = QStandardPaths::findExecutable(QStringLiteral("pulseaudio"));
-        pactl_ = QStandardPaths::findExecutable(QStringLiteral("pactl"));
-        if (pulseaudio_.isEmpty() || pactl_.isEmpty())
+        if (!pulse_.installed())
             QSKIP("pulseaudio / pactl not installed (they are in the nix-shell)");
-        QVERIFY(dir_.isValid());
-
-        QFile script(dir_.filePath(QStringLiteral("test.pa")));
-        QVERIFY(script.open(QIODevice::WriteOnly));
-        script.write(QStringLiteral(
-            "load-module module-native-protocol-unix socket=%1 auth-anonymous=1\n"
-            "load-module module-null-sink sink_name=out_a sink_properties=device.description=OutA\n"
-            "load-module module-null-sink sink_name=out_b sink_properties=device.description=OutB\n"
-            "load-module module-null-source source_name=in_a description=InA\n"
-            "set-default-sink out_a\n"
-            "set-default-source in_a\n")
-                         .arg(socket())
-                         .toUtf8());
-        script.close();
         QVERIFY2(startDaemon(), "the test's PulseAudio daemon did not start");
 
-        backend_ = std::make_unique<PulseBackend>(server());
+        backend_ = std::make_unique<PulseBackend>(pulse_.server());
         backend_->setReconnectInterval(200);
         QVERIFY(waitFor([&] {
             return backend_->isAvailable() && backend_->endpoint(Dir::Output).present

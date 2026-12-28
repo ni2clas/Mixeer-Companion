@@ -5,13 +5,20 @@
 
 #include <QLoggingCategory>
 #include <QSerialPortInfo>
+#include <QSettings>
 
 Q_LOGGING_CATEGORY(lcApp, "mixeer.app")
 
 using mixeer::Device;
 
-DeviceController::DeviceController(QObject *parent) : QObject(parent)
+DeviceController::DeviceController(mixeer::AudioBackend *audio, QObject *parent)
+    : QObject(parent), sync_(&device_, audio)
 {
+    connect(&device_, &Device::connected, this, &DeviceController::loadBindings);
+    connect(&sync_, &mixeer::SyncEngine::bindingsChanged, this, &DeviceController::saveBindings);
+    // bindings belong to a board; the next one may be another
+    connect(&device_, &Device::disconnected, this, [this] { sync_.setBindings({}); });
+
     reconnect_.setSingleShot(true);
     reconnect_.setInterval(2000);
     connect(&reconnect_, &QTimer::timeout, this, &DeviceController::start);
@@ -111,6 +118,50 @@ void DeviceController::start()
     const QString name = transport->name();
     device_.open(std::move(transport));  // closes a previous session first
     setStatus(tr("Connecting to %1 …").arg(name));
+}
+
+namespace {
+// [bindings/<board>] <channel>=output|input
+QString bindingsGroup(const QString &board)
+{
+    QString key = board;
+    key.replace(QLatin1Char('/'), QLatin1Char('_'));
+    return QStringLiteral("bindings/") + key;
+}
+}  // namespace
+
+void DeviceController::loadBindings()
+{
+    QSettings settings;
+    settings.beginGroup(bindingsGroup(device_.info().board));
+    QMap<int, mixeer::AudioDirection> bindings;
+    const int slotCount = int(device_.info().kinds.size());
+    for (const QString &key : settings.childKeys()) {
+        bool ok = false;
+        const int channel = key.toInt(&ok);
+        if (!ok || channel < 0 || channel >= slotCount)
+            continue;
+        const QString target = settings.value(key).toString();
+        if (target == QLatin1String("output"))
+            bindings.insert(channel, mixeer::AudioDirection::Output);
+        else if (target == QLatin1String("input"))
+            bindings.insert(channel, mixeer::AudioDirection::Input);
+    }
+    sync_.setBindings(bindings);
+}
+
+void DeviceController::saveBindings()
+{
+    if (!device_.isConnected())
+        return;  // cleared on disconnect, not changed by the user
+    QSettings settings;
+    settings.remove(bindingsGroup(device_.info().board));
+    settings.beginGroup(bindingsGroup(device_.info().board));
+    const auto bindings = sync_.bindings();
+    for (auto it = bindings.cbegin(); it != bindings.cend(); ++it)
+        settings.setValue(QString::number(it.key()),
+                          *it == mixeer::AudioDirection::Output ? QStringLiteral("output")
+                                                                : QStringLiteral("input"));
 }
 
 void DeviceController::setStatus(const QString &text)
